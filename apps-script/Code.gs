@@ -1,5 +1,5 @@
 /**
- * Server data Kontrol Stok — Toko Bangunan Yovie
+ * Server data Toko Central — Kontrol Stok & Penjualan
  * Menyimpan seluruh data aplikasi sebagai satu file JSON di Google Drive pemilik.
  *
  * Cara pasang (ringkas, detail di README):
@@ -9,8 +9,8 @@
  *    Yang memiliki akses: Siapa saja → salin URL /exec ke aplikasi.
  */
 
-const FILE_NAME = 'stok-toko-bangunan-yovie.json';
-const BACKUP_FOLDER = 'Cadangan Stok Toko Bangunan';
+const FILE_NAME = 'toko-central-data.json';
+const BACKUP_FOLDER = 'Cadangan Toko Central';
 
 function setApiKey() {
   // GANTI dengan kunci rahasia Anda sendiri sebelum dijalankan

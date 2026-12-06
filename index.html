@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kontrol Stok — Toko Bangunan Yovie</title>
+<meta name="description" content="Kontrol stok barang Toko Bangunan Yovie: Pusat Ranai (Natuna), cabang Sekura, Temajuk, Bengkayang.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f08c00'/><path d='M20 78V45l30-22 30 22v33H60V58H40v20z' fill='%231c2430'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login" class="login hidden">
+  <form class="login-box" id="fLogin">
+    <div class="login-logo">
+      <svg viewBox="0 0 100 100" width="44" height="44"><rect width="100" height="100" rx="18" fill="#f08c00"/><path d="M20 78V45l30-22 30 22v33H60V58H40v20z" fill="#1c2430"/></svg>
+      <div><b id="loginToko">Toko Bangunan Yovie</b><small>Kontrol Stok Barang · Pusat Ranai, Natuna</small></div>
+    </div>
+    <label>Masuk sebagai
+      <select name="user" id="loginUser" required></select>
+    </label>
+    <label>PIN
+      <input type="password" name="pin" inputmode="numeric" autocomplete="current-password" required placeholder="••••">
+    </label>
+    <button class="btn primary block" type="submit">Masuk</button>
+    <p class="login-foot"><span id="loginMode"></span> · <a href="#" id="loginServer">Atur koneksi server</a></p>
+  </form>
+</div>
+
+<!-- APLIKASI -->
+<div id="app" class="hidden">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <b id="brandName">Toko Bangunan Yovie</b>
+      <small>Pusat Ranai · Natuna</small>
+    </div>
+    <nav id="nav"></nav>
+    <div class="userbox" id="userBox"></div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <main>
+    <header class="topbar">
+      <button class="btn sm" id="menuBtn" aria-label="Menu">☰</button>
+      <h1 id="pageTitle">Dashboard</h1>
+      <span class="sync" id="sync"></span>
+      <button class="btn sm" id="refreshBtn" title="Muat ulang data">⟳ Muat ulang</button>
+    </header>
+    <section id="view"></section>
+  </main>
+</div>
+
+<div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
+<div id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -23,6 +23,7 @@ const BACKUP_FOLDER = 'Cadangan Toko Central';
 
 const SS = () => SpreadsheetApp.getActive();
 const P = () => PropertiesService.getScriptProperties();
+function ui_() { try { return SpreadsheetApp.getUi(); } catch (e) { return { alert: function (m) { Logger.log(m); }, ButtonSet: {}, Button: {} }; } }
 
 /* ===================== MENU ===================== */
 function onOpen() {
@@ -43,7 +44,7 @@ function onEdit(e) {
 }
 
 function pasang() {
-  const ui = SpreadsheetApp.getUi();
+  const ui = ui_();
   let key = getSetting_('Kunci API');
   if (!key) {
     key = Utilities.getUuid().replace(/-/g, '').slice(0, 12);
@@ -76,7 +77,7 @@ function pasang() {
 }
 
 function menuPerbarui() {
-  const ui = SpreadsheetApp.getUi();
+  const ui = ui_();
   if (!readData_()) return ui.alert('Database belum dipasang. Jalankan menu "1. Pasang / siapkan database" dulu.');
   if (P().getProperty('ITEM_EDITED')) {
     const r = ui.alert('Ada perubahan di tab Item yang belum diterapkan.\n\nYES = terapkan dulu perubahan Item\nNO = buang perubahan dan timpa tab Item', ui.ButtonSet.YES_NO_CANCEL);
@@ -89,7 +90,7 @@ function menuPerbarui() {
 }
 
 function tampilkanKunci() {
-  SpreadsheetApp.getUi().alert('Kunci API: ' + (P().getProperty('API_KEY') || '(belum dipasang)'));
+  ui_().alert('Kunci API: ' + (P().getProperty('API_KEY') || '(belum dipasang)'));
 }
 
 /* ===================== WEB APP (dipanggil aplikasi) ===================== */
@@ -244,7 +245,7 @@ function initFromSheets_() {
 
 /* ===================== TERAPKAN PERUBAHAN TAB ITEM ===================== */
 function terapkanItem() {
-  const ui = SpreadsheetApp.getUi();
+  const ui = ui_();
   const data0 = readData_();
   if (!data0) return ui.alert('Database belum dipasang. Jalankan menu "1. Pasang / siapkan database".');
   const lock = LockService.getScriptLock(); lock.waitLock(30000);

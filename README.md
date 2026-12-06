@@ -47,17 +47,22 @@ Hak akses: **Pemilik** melihat & mengelola semua cabang, item, harga, dan karyaw
 2. Pengaturan → **Kosongkan stok & transaksi**.
 3. Isi stok awal tiap cabang lewat **Penyesuaian / Opname**.
 
-## Server (agar semua cabang memakai data yang sama)
+## Database Google Sheet (agar semua cabang memakai data yang sama)
 
-Tanpa server, data hanya tersimpan di browser perangkat itu (mode lokal).
+Tanpa server, data hanya tersimpan di browser perangkat itu (mode lokal). Database-nya berupa **satu Google Sheet** berisi tab Item, Penjualan, Detail Penjualan, Piutang, Penerimaan Piutang, Retur, Pembelian, Barang Masuk Keluar, Kartu Stok, Pelanggan, Vendor, Karyawan, Cabang, Pengaturan, ditambah tab tersembunyi `_data` (database utama, jangan diubah).
 
-1. Buka <https://script.google.com> dengan akun Google pemilik → **Proyek baru**.
-2. Tempel isi [`apps-script/Code.gs`](apps-script/Code.gs).
-3. Di `setApiKey()`, ganti `ganti-dengan-kunci-rahasia` dengan kunci sendiri → pilih `setApiKey` → **Jalankan** → izinkan akses.
-4. **Terapkan → Deployment baru → Aplikasi web** · Jalankan sebagai: *Saya* · Akses: *Siapa saja* → salin URL `/exec`.
-5. Di perangkat **pemilik dulu**: layar masuk → *Atur koneksi server* → isi URL + kunci → Simpan & uji.
-6. Ulangi langkah 5 di komputer/HP kasir tiap cabang.
-7. (Opsional) Pemicu → `backupHarian` → harian, untuk cadangan otomatis di folder *Cadangan Toko Central* di Google Drive.
+1. Buka spreadsheet **Database Toko Central** (atau buat dari `Database Toko Central.xlsx` → unggah ke Drive → buka dengan Google Sheets).
+2. Isi data awal: tab **Item** (kolom kuning *Harga Jual*, kolom hijau *Stok Ranai/Sedanau/Tanjung Batang* = stok awal), **Karyawan** (nama & PIN), **Pelanggan**, **Vendor**, **Pengaturan**.
+3. **Ekstensi → Apps Script** → hapus isi `Code.gs`, tempel isi [`apps-script/Code.gs`](apps-script/Code.gs) → Simpan.
+4. Muat ulang spreadsheet → menu **Toko Central → 1. Pasang / siapkan database** → izinkan akses → catat **Kunci API**.
+5. Di Apps Script: **Terapkan → Deployment baru → Aplikasi web** · Jalankan sebagai: *Saya* · Akses: *Siapa saja* → salin URL `/exec`.
+6. Di aplikasi: layar masuk → *Atur koneksi server* → isi URL + Kunci API. Ulangi di setiap HP/komputer kasir.
+
+Setelah terpasang:
+- Tab tampilan diperbarui otomatis ±5 menit setelah ada transaksi (atau menu *Perbarui tampilan sheet sekarang*).
+- Harga/nama item bisa diubah di tab Item → menu *Terapkan perubahan tab Item*. Stok item lama diubah lewat aplikasi (Stok Opname).
+- Cadangan otomatis tiap malam ke folder Drive *Cadangan Toko Central*.
+- Jika kode Apps Script diubah: Kelola deployment → Edit → Versi baru (URL tetap sama).
 
 ## Catatan
 

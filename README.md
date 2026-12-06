@@ -22,10 +22,10 @@ Buka: **https://jauharisaputra.github.io/stok-toko-bangunan/**
 | **Pembelian & Retur** | Input pembelian dari vendor (stok bertambah, harga beli diperbarui), daftar pembelian, **retur pembelian** |
 | **Sisa Stok** | Stok semua item di semua cabang, warna peringatan stok minimum, CSV, cetak |
 | **Kiriman Antar Cabang** | Kirim barang Ranai ⇄ Sedanau ⇄ Tanjung Batang; stok tujuan bertambah setelah ditekan **Terima** |
-| **Penyesuaian / Opname** | Stok opname (juga untuk stok awal), masuk lain, keluar lain (rusak/hilang) |
-| **Kartu Stok** | Riwayat keluar-masuk setiap item |
+| **Stok Opname** | Hitung fisik; juga untuk mengisi stok awal |
 | **Master File** | Item (termasuk impor CSV), Pelanggan, Vendor, Karyawan |
-| **Laporan Penjualan** | Penjualan bersih, laba kotor, per hari, per cabang, item terlaris |
+| **Lainnya** | **Barang Masuk (Penyesuaian Stok)**, **Barang Keluar (Rusak/Hilang/Free)** — bisa banyak item per dokumen, **Kartu Stok**, **Kartu Piutang** (debit/kredit/saldo per pelanggan), **Validasi Barang Keluar** (pemilik menyetujui/menolak barang keluar yang dicatat kasir; ditolak = stok kembali) |
+| **Laporan** | Laporan Penjualan (bersih, laba kotor, per hari, per cabang, item terlaris) dan **Laporan Total Transaksi** (semua jenis transaksi + uang tunai/transfer masuk untuk setoran kasir) |
 
 Hak akses: **Pemilik** melihat & mengelola semua cabang, item, harga, dan karyawan. **Kasir/admin cabang** hanya mencatat transaksi cabangnya sendiri.
 

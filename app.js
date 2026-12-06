@@ -49,8 +49,8 @@ const JENIS = {
   returjual: { label: 'Retur Penjualan', cls: 'b-green', sign: 1 },
   beli: { label: 'Pembelian', cls: 'b-green', sign: 1 },
   returbeli: { label: 'Retur Pembelian', cls: 'b-red', sign: -1 },
-  masuk: { label: 'Masuk Lain', cls: 'b-green', sign: 1 },
-  keluar: { label: 'Keluar Lain', cls: 'b-red', sign: -1 },
+  masuk: { label: 'Barang Masuk', cls: 'b-green', sign: 1 },
+  keluar: { label: 'Barang Keluar', cls: 'b-red', sign: -1 },
   transfer: { label: 'Kirim Antar Cabang', cls: 'b-blue', sign: 0 },
   opname: { label: 'Stok Opname', cls: 'b-gray', sign: 0 }
 };
@@ -176,7 +176,7 @@ function seed() {
 }
 
 function normalize(s) {
-  ['cabang', 'users', 'barang', 'vendor', 'pelanggan', 'trx', 'jual', 'beli', 'returJual', 'returBeli', 'bayar'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
+  ['cabang', 'users', 'barang', 'vendor', 'pelanggan', 'trx', 'jual', 'beli', 'returJual', 'returBeli', 'bayar', 'adj'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
   s.stok = s.stok || {};
   s.settings = Object.assign({ namaToko: 'Toko Central', alamat: '', wa: '', catatanStruk: 'Terima kasih atas kunjungan Anda.', stokMinus: false, lebarStruk: '80' }, s.settings || {});
   s.cabang.forEach(c => { if (!c.kode) c.kode = (c.nama.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'CBG'); });
@@ -383,13 +383,17 @@ const NAV = [
   ['pembelian', 'Pembelian & Retur', '⇩', 0, 'Pembelian'],
   ['stok', 'Sisa Stok', '▤', 0, 'Stok'],
   ['kiriman', 'Kiriman Antar Cabang', '⇄', 0, 'Stok'],
-  ['penyesuaian', 'Penyesuaian / Opname', '±', 0, 'Stok'],
-  ['kartu', 'Kartu Stok', '☰', 0, 'Stok'],
+  ['opname', 'Stok Opname', '±', 0, 'Stok'],
   ['barang', 'Item', '◫', 1, 'Master File'],
   ['pelanggan', 'Pelanggan', '☺', 0, 'Master File'],
   ['vendor', 'Vendor', '⚐', 0, 'Master File'],
   ['karyawan', 'Karyawan', '◉', 1, 'Master File'],
-  ['laporan', 'Laporan Penjualan', '↗', 0, 'Laporan'],
+  ['barangmasuk', 'Barang Masuk (Penyesuaian)', '⊕', 0, 'Lainnya'],
+  ['barangkeluar', 'Barang Keluar (Rusak/Hilang/Free)', '⊖', 0, 'Lainnya'],
+  ['kartu', 'Kartu Stok', '☰', 0, 'Lainnya'],
+  ['kartupiutang', 'Kartu Piutang', '▥', 0, 'Lainnya'],
+  ['validasi', 'Validasi Barang Keluar', '✓', 1, 'Lainnya'],
+  ['laporan', 'Laporan', '↗', 0, 'Laporan'],
   ['pengaturan', 'Pengaturan', '⚙', 0, '']
 ];
 const VIEWS = {};
@@ -401,7 +405,7 @@ function render() {
   $('#brandSub').textContent = isOwner() ? 'Pusat Ranai · Natuna' : 'Cabang ' + cabNama(me.cabang);
   const nav = NAV.find(n => n[0] === view);
   if (!nav || (nav[3] && !isOwner())) view = 'dashboard';
-  const badges = { kiriman: pendingIn().length, piutang: piutangList().filter(j => j.jatuhTempo && j.jatuhTempo < localDate()).length };
+  const badges = { validasi: isOwner() ? S.adj.filter(a => a.jenis === 'keluar' && a.status === 'menunggu').length : 0, kiriman: pendingIn().length, piutang: piutangList().filter(j => j.jatuhTempo && j.jatuhTempo < localDate()).length };
   let sec = null, html = '';
   NAV.filter(n => !n[3] || isOwner()).forEach(([id, label, ic, , s]) => {
     if (s !== sec) { sec = s; if (s) html += `<div class="sec">${s}</div>`; }
@@ -1142,40 +1146,179 @@ VIEWS.kiriman = function () {
   });
 };
 
-/* ================= PENYESUAIAN / OPNAME ================= */
-let pyJenis = 'opname';
-VIEWS.penyesuaian = function () {
-  const J = { opname: 'Stok Opname', masuk: 'Masuk Lain', keluar: 'Keluar Lain' };
-  $('#view').innerHTML = `<div class="grid two"><div class="card">
-    <div class="seg">${Object.entries(J).map(([k, v]) => `<button type="button" data-j="${k}" class="${k === pyJenis ? 'on' : ''}">${v}</button>`).join('')}</div>
+/* ================= STOK OPNAME ================= */
+VIEWS.opname = function () {
+  $('#view').innerHTML = `<div class="grid two"><div class="card"><h3>Stok opname (hitung fisik)</h3>
     ${S.barang.length ? `<form id="fPy">${itemPickerHtml()}
-      <label>Cabang <select name="cabang" id="pyCab">${cabOptions(myCabs(), defCab())}</select></label>
+      <label>Cabang <select name="cabang">${cabOptions(myCabs(), defCab())}</select></label>
       <div class="info" id="pyInfo"></div>
-      <div class="row2"><label>${pyJenis === 'opname' ? 'Jumlah fisik hasil hitung' : 'Jumlah'} <input type="number" name="qty" step="any" min="0" required></label>
-      <label>Keterangan <input name="ket" maxlength="120" placeholder="${pyJenis === 'keluar' ? 'mis. rusak / dipakai sendiri' : 'opsional'}"></label></div>
-      <button class="btn primary block" type="submit">Simpan</button></form>` : '<div class="empty-state">Belum ada item.</div>'}
+      <div class="row2"><label>Jumlah fisik hasil hitung <input type="number" name="qty" step="any" min="0" required></label>
+      <label>Keterangan <input name="ket" maxlength="120" placeholder="opsional"></label></div>
+      <button class="btn primary block" type="submit">Simpan hasil opname</button></form>` : '<div class="empty-state">Belum ada item.</div>'}
   </div><div class="card help"><h3>Kapan dipakai?</h3>
-    <p><b>Stok Opname</b> — isi jumlah hasil hitung fisik di gudang. Sistem menyesuaikan stok dan mencatat selisihnya. Dipakai juga untuk mengisi <b>stok awal</b>.</p>
-    <p><b>Masuk Lain</b> — barang masuk yang bukan pembelian (mis. hadiah supplier, koreksi).</p>
-    <p><b>Keluar Lain</b> — barang keluar yang bukan penjualan (rusak, hilang, dipakai sendiri).</p>
-    <p class="small">Pembelian dari supplier dicatat di menu <b>Pembelian</b>, penjualan di menu <b>Kasir</b>.</p></div></div>`;
-  $$('.seg button').forEach(b => b.onclick = () => { pyJenis = b.dataset.j; render(); });
+    <p>Isi jumlah hasil hitung fisik di gudang. Sistem menyesuaikan stok dan mencatat selisihnya di Kartu Stok.</p>
+    <p>Dipakai juga untuk mengisi <b>stok awal</b> saat mulai memakai aplikasi.</p>
+    <p class="small">Barang tambahan tanpa pembelian → <b>Barang Masuk</b>. Barang rusak/hilang/free → <b>Barang Keluar</b>.</p></div></div>`;
   const f = $('#fPy'); if (!f) return;
   const upd = () => { const b = brg(f.barang.value); if (b) $('#pyInfo').innerHTML = `Stok sistem di ${esc(cabNama(f.cabang.value))}: <b>${fmt(qtyOf(S, b.id, f.cabang.value))}</b> ${esc(b.satuan)}`; };
   bindItemPicker(f, upd); f.cabang.onchange = upd; upd();
   f.onsubmit = e => {
     e.preventDefault();
-    const d = { barang: f.barang.value, cabang: f.cabang.value, qty: r2(parseNum(f.qty.value)), ket: f.ket.value.trim() }, jenis = pyJenis;
-    if (isNaN(d.qty) || d.qty < 0 || (jenis !== 'opname' && d.qty === 0)) return toast('Jumlah belum benar.', true);
+    const d = { barang: f.barang.value, cabang: f.cabang.value, qty: r2(parseNum(f.qty.value)), ket: f.ket.value.trim() };
+    if (isNaN(d.qty) || d.qty < 0) return toast('Jumlah belum benar.', true);
     if (!canAct(d.cabang)) return toast('Tidak berhak.', true);
     run(s => {
-      if (jenis === 'opname') {
-        const b = s.barang.find(x => x.id === d.barang), cur = qtyOf(s, b.id, d.cabang);
-        setQty(s, b.id, d.cabang, d.qty);
-        addTrx(s, { jenis: 'opname', barangId: b.id, barangNama: b.nama, satuan: b.satuan, cabang: d.cabang, qty: r2(d.qty - cur), fisik: d.qty, sebelum: cur, ket: d.ket, sisa: d.qty });
-      } else moveStock(s, { jenis, barangId: d.barang, cabang: d.cabang, qty: d.qty, ket: d.ket });
-    }, 'Tersimpan');
+      const b = s.barang.find(x => x.id === d.barang), cur = qtyOf(s, b.id, d.cabang);
+      setQty(s, b.id, d.cabang, d.qty);
+      addTrx(s, { jenis: 'opname', barangId: b.id, barangNama: b.nama, satuan: b.satuan, cabang: d.cabang, qty: r2(d.qty - cur), fisik: d.qty, sebelum: cur, ket: d.ket, sisa: d.qty });
+    }, 'Hasil opname tersimpan');
   };
+};
+
+/* ================= LAINNYA: BARANG MASUK / BARANG KELUAR ================= */
+const ALASAN = {
+  masuk: ['Penyesuaian stok', 'Bonus dari supplier', 'Koreksi salah input', 'Lainnya'],
+  keluar: ['Rusak', 'Hilang', 'Free / bonus ke pelanggan', 'Pemakaian sendiri', 'Lainnya']
+};
+const ADJ_STATUS = { menunggu: ['Menunggu validasi', 'b-amber'], disetujui: ['Disetujui', 'b-green'], ditolak: ['Ditolak', 'b-gray'] };
+let adjDraft = { masuk: null, keluar: null };
+function adjItemHtml(a, btns) {
+  const st = a.jenis === 'keluar' ? ADJ_STATUS[a.status] : null;
+  return `<div class="list-item"><div class="grow"><b>${esc(a.no)}</b> · ${esc(a.alasan)} ${st ? `<span class="badge ${st[1]}">${st[0]}</span>` : ''}<br>
+    <span class="small">${fmtTgl(a.tgl)} · ${esc(cabNama(a.cabang))} · ${esc(a.oleh)}${a.ket ? ' · ' + esc(a.ket) : ''}</span><br>
+    <small>${a.items.map(i => `${fmt(i.qty)} ${esc(i.satuan)} ${esc(i.nama)}`).join(' · ')}</small>
+    ${a.nilai ? `<br><small>Nilai (harga beli): <b>${rp(a.nilai)}</b></small>` : ''}
+    ${a.status === 'ditolak' ? `<br><small class="minus">Ditolak ${esc(a.validasiOleh)}: ${esc(a.catatanValidasi || '')}</small>` : ''}</div>${btns || ''}</div>`;
+}
+function adjView(jenis) {
+  const isK = jenis === 'keluar';
+  if (!adjDraft[jenis] || !canAct(adjDraft[jenis].cabang)) adjDraft[jenis] = { cabang: defCab(), alasan: ALASAN[jenis][0], ket: '', items: [] };
+  const D = adjDraft[jenis];
+  const hist = S.adj.filter(a => a.jenis === jenis && inScope(a.cabang)).slice(-60).reverse();
+  $('#view').innerHTML = `<div class="grid two"><div class="card">
+    <h3>${isK ? 'Barang keluar (rusak / hilang / free)' : 'Barang masuk (penyesuaian stok)'}</h3>
+    <div class="row2"><label>Cabang <select id="aCab">${cabOptions(myCabs(), D.cabang)}</select></label>
+    <label>Alasan <select id="aAl">${ALASAN[jenis].map(a => `<option ${a === D.alasan ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label></div>
+    <div id="aPick">${itemPickerHtml()}</div>
+    <button class="btn mb" id="aAdd">+ Tambahkan ke daftar</button>
+    <div class="tbl-wrap" id="aTbl"></div>
+    <label style="margin-top:12px">Keterangan <input id="aKet" maxlength="140" value="${esc(D.ket)}" placeholder="${isK ? 'mis. 3 batang bengkok saat bongkar muat' : 'opsional'}"></label>
+    ${isK && !isOwner() ? '<p class="small">Barang keluar dari kasir cabang perlu <b>divalidasi pemilik</b>. Stok langsung berkurang; jika ditolak, stok dikembalikan.</p>' : ''}
+    <button class="btn primary btn-save" id="aSave">Simpan ${isK ? 'barang keluar' : 'barang masuk'}</button></div>
+    <div class="card"><h3>Riwayat ${isK ? 'barang keluar' : 'barang masuk'}</h3>
+    ${hist.length ? hist.map(a => adjItemHtml(a)).join('') : '<div class="empty-state">Belum ada.</div>'}</div></div>`;
+  const draw = () => {
+    if (!D.items.length) { $('#aTbl').innerHTML = '<div class="empty-state">Belum ada item.</div>'; return; }
+    $('#aTbl').innerHTML = `<table><thead><tr><th>Item</th><th class="n">Stok skrg</th><th class="n">Qty</th><th></th></tr></thead><tbody>
+      ${D.items.map((it, i) => `<tr><td class="wrap">${esc(it.nama)} <small>(${esc(it.satuan)})</small></td><td class="n">${fmt(qtyOf(S, it.barangId, D.cabang))}</td>
+      <td class="n"><input class="cell qty" type="number" step="any" min="0" data-i="${i}" value="${esc(it.qty)}"></td><td><button class="btn sm danger" data-del="${i}">✕</button></td></tr>`).join('')}</tbody></table>`;
+    $$('#aTbl input.cell').forEach(inp => inp.oninput = () => D.items[+inp.dataset.i].qty = inp.value);
+    $$('#aTbl [data-del]').forEach(b => b.onclick = () => { D.items.splice(+b.dataset.del, 1); draw(); });
+  };
+  draw();
+  bindItemPicker($('#aPick'), () => { });
+  $('#aCab').onchange = e => { D.cabang = e.target.value; draw(); };
+  $('#aAl').onchange = e => D.alasan = e.target.value;
+  $('#aKet').oninput = e => D.ket = e.target.value;
+  $('#aAdd').onclick = () => {
+    const b = brg($('#aPick .ips').value); if (!b) return;
+    if (D.items.some(i => i.barangId === b.id)) return toast('Item sudah ada di daftar.', true);
+    D.items.push({ barangId: b.id, nama: b.nama, satuan: b.satuan, qty: '' }); draw();
+    const inp = $(`#aTbl input[data-i="${D.items.length - 1}"]`); if (inp) inp.focus();
+  };
+  $('#aSave').onclick = async () => {
+    if (!D.items.length) return toast('Tambahkan item.', true);
+    for (const it of D.items) if (!(parseNum(it.qty) > 0)) return toast(`Qty ${it.nama} belum diisi.`, true);
+    if (isK && D.alasan === 'Lainnya' && !D.ket.trim()) return toast('Isi keterangan untuk alasan "Lainnya".', true);
+    const snap = JSON.parse(JSON.stringify(D));
+    const ok = await run(s => {
+      const no = nextNo(s, 'adj', isK ? 'BK' : 'BM', snap.cabang);
+      const items = snap.items.map(it => {
+        const q = r2(parseNum(it.qty));
+        moveStock(s, { jenis, barangId: it.barangId, cabang: snap.cabang, qty: q, ref: no, ket: snap.alasan + (snap.ket ? ' · ' + snap.ket : '') });
+        const b = s.barang.find(x => x.id === it.barangId);
+        return { barangId: b.id, nama: b.nama, satuan: b.satuan, qty: q, hpp: +b.hargaBeli || 0 };
+      });
+      const auto = !isK || isOwner();
+      s.adj.push({
+        id: uid(), no, tgl: nowIso(), cabang: snap.cabang, jenis, alasan: snap.alasan, ket: snap.ket.trim(), items,
+        nilai: r2(sum(items, i => i.qty * i.hpp)), oleh: me.nama,
+        status: isK ? (auto ? 'disetujui' : 'menunggu') : 'ok', validasiOleh: isK && auto ? me.nama : '', tglValidasi: isK && auto ? nowIso() : ''
+      });
+    }, isK ? (isOwner() ? 'Barang keluar tersimpan' : 'Barang keluar tersimpan — menunggu validasi pemilik') : 'Barang masuk tersimpan');
+    if (ok) { adjDraft[jenis] = null; render(); }
+  };
+}
+VIEWS.barangmasuk = () => adjView('masuk');
+VIEWS.barangkeluar = () => adjView('keluar');
+
+/* ================= VALIDASI BARANG KELUAR (pemilik) ================= */
+VIEWS.validasi = function () {
+  const pend = S.adj.filter(a => a.jenis === 'keluar' && a.status === 'menunggu').reverse();
+  const done = S.adj.filter(a => a.jenis === 'keluar' && a.status !== 'menunggu').slice(-50).reverse();
+  $('#view').innerHTML = `<div class="card mb"><h3>Menunggu validasi (${pend.length})</h3>
+    ${pend.length ? pend.map(a => adjItemHtml(a, `<div class="btns"><button class="btn sm primary" data-ok="${a.id}">Setujui</button><button class="btn sm danger" data-no="${a.id}">Tolak</button></div>`)).join('')
+      : '<div class="empty-state">Tidak ada barang keluar yang perlu divalidasi.</div>'}
+    <p class="small">Stok sudah berkurang saat kasir mencatat. <b>Tolak</b> mengembalikan stok ke cabang.</p></div>
+    <div class="card"><h3>Sudah divalidasi</h3>${done.length ? done.map(a => adjItemHtml(a)).join('') : '<div class="empty-state">Belum ada.</div>'}</div>`;
+  $$('[data-ok]').forEach(b => b.onclick = () => run(s => {
+    const a = s.adj.find(x => x.id === b.dataset.ok);
+    if (!a || a.status !== 'menunggu') throw new Error('Sudah diproses.');
+    Object.assign(a, { status: 'disetujui', validasiOleh: me.nama, tglValidasi: nowIso() });
+  }, 'Barang keluar disetujui'));
+  $$('[data-no]').forEach(b => b.onclick = () => {
+    const cat = prompt('Alasan ditolak (stok akan dikembalikan):');
+    if (cat === null) return;
+    run(s => {
+      const a = s.adj.find(x => x.id === b.dataset.no);
+      if (!a || a.status !== 'menunggu') throw new Error('Sudah diproses.');
+      a.items.forEach(i => moveStock(s, { jenis: 'masuk', barangId: i.barangId, cabang: a.cabang, qty: i.qty, ref: a.no, ket: 'Pembatalan (ditolak validasi)' }));
+      Object.assign(a, { status: 'ditolak', validasiOleh: me.nama, tglValidasi: nowIso(), catatanValidasi: cat.trim() });
+    }, 'Ditolak — stok dikembalikan');
+  });
+};
+
+/* ================= KARTU PIUTANG ================= */
+let kpPel = '';
+function kartuPiutangRows(pid) {
+  const ev = [];
+  S.jual.filter(j => j.metode === 'tempo' && j.pelangganId === pid && inScope(j.cabang)).forEach(j => {
+    ev.push({ tgl: j.tgl, ket: `Penjualan tempo ${j.no} (${cabNama(j.cabang)})`, debit: j.total, kredit: 0, jt: j.jatuhTempo });
+    if (j.bayar > 0) ev.push({ tgl: j.tgl, ket: `Uang muka nota ${j.no}`, debit: 0, kredit: j.bayar });
+  });
+  S.bayar.filter(b => b.pelangganId === pid && inScope(b.cabang)).forEach(b => ev.push({ tgl: b.tgl, ket: `Pembayaran ${b.no} · ${METODE[b.metode] || b.metode}`, debit: 0, kredit: b.jumlah }));
+  S.returJual.filter(r => r.potongPiutang > 0 && inScope(r.cabang) && (S.jual.find(j => j.id === r.jualId) || {}).pelangganId === pid)
+    .forEach(r => ev.push({ tgl: r.tgl, ket: `Retur ${r.no} (nota ${r.jualNo})`, debit: 0, kredit: r.potongPiutang }));
+  ev.sort((a, b) => a.tgl.localeCompare(b.tgl) || b.debit - a.debit);
+  let saldo = 0;
+  ev.forEach(e => { saldo = r2(saldo + e.debit - e.kredit); e.saldo = saldo; });
+  return ev;
+}
+VIEWS.kartupiutang = function () {
+  const ids = [...new Set(S.jual.filter(j => j.metode === 'tempo' && inScope(j.cabang)).map(j => j.pelangganId))];
+  const pels = sortNama(ids.map(id => S.pelanggan.find(p => p.id === id) || { id, nama: (S.jual.find(j => j.pelangganId === id) || {}).pelangganNama || '?' }));
+  if (!pels.some(p => p.id === kpPel)) kpPel = pels[0] ? pels[0].id : '';
+  if (!pels.length) { $('#view').innerHTML = '<div class="card empty-state">Belum ada pelanggan dengan penjualan tempo.</div>'; return; }
+  const rows = kartuPiutangRows(kpPel), p = pels.find(x => x.id === kpPel);
+  const saldo = rows.length ? rows[rows.length - 1].saldo : 0;
+  $('#view').innerHTML = `<div class="toolbar"><select id="kpSel">${pels.map(x => `<option value="${esc(x.id)}" ${x.id === kpPel ? 'selected' : ''}>${esc(x.nama)}</option>`).join('')}</select>
+    <span class="grow"></span><button class="btn sm" id="kpPrint">Cetak</button><button class="btn sm" id="kpCsv">Unduh CSV</button></div>
+    <div class="grid kpis"><div class="card kpi acc"><small>Saldo piutang ${esc(p.nama)}</small><b>${rp(saldo)}</b><small>${esc(p.telp || '')}</small></div>
+    <div class="card kpi"><small>Total penjualan tempo</small><b>${rp(sum(rows, r => r.debit))}</b></div>
+    <div class="card kpi"><small>Total dibayar / dipotong retur</small><b>${rp(sum(rows, r => r.kredit))}</b></div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Tanggal</th><th>Keterangan</th><th class="n">Debit (utang pelanggan)</th><th class="n">Kredit (bayar)</th><th class="n">Saldo</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td>${fmtTgl(r.tgl)}</td><td class="wrap">${esc(r.ket)}${r.jt ? ` <small>· jatuh tempo ${fmtDate(r.jt)}</small>` : ''}</td><td class="n">${r.debit ? rp(r.debit) : ''}</td><td class="n">${r.kredit ? rp(r.kredit) : ''}</td><td class="n"><b>${rp(r.saldo)}</b></td></tr>`).join('')}
+    </tbody></table></div>`;
+  $('#kpSel').onchange = e => { kpPel = e.target.value; render(); };
+  $('#kpCsv').onclick = () => {
+    const out = [['Tanggal', 'Keterangan', 'Debit', 'Kredit', 'Saldo']];
+    rows.forEach(r => out.push([fmtTgl(r.tgl), r.ket, r.debit, r.kredit, r.saldo]));
+    downloadFile(`kartu-piutang-${slug(p.nama)}.csv`, toCsv(out), 'text/csv;charset=utf-8');
+  };
+  $('#kpPrint').onclick = () => printDoc(kopSurat(isOwner() ? 'ranai' : me.cabang, 'KARTU PIUTANG', fmtDate(localDate())) +
+    `<p>Pelanggan: <b>${esc(p.nama)}</b> ${p.telp ? '· ' + esc(p.telp) : ''}</p><table><thead><tr><th>Tanggal</th><th>Keterangan</th><th class="r">Debit</th><th class="r">Kredit</th><th class="r">Saldo</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td>${fmtTgl(r.tgl)}</td><td>${esc(r.ket)}</td><td class="r">${r.debit ? rp(r.debit) : ''}</td><td class="r">${r.kredit ? rp(r.kredit) : ''}</td><td class="r">${rp(r.saldo)}</td></tr>`).join('')}
+    <tr><td colspan="4" class="r"><b>SALDO AKHIR</b></td><td class="r"><b>${rp(saldo)}</b></td></tr></tbody></table>`, A4CSS);
 };
 
 /* ================= KARTU STOK ================= */
@@ -1424,14 +1567,48 @@ function userModal(u) {
 }
 
 /* ================= LAPORAN ================= */
-let lf = { dari: '', sampai: '', cab: '' };
+let lf = { dari: '', sampai: '', cab: '' }, lpTab = 'jual';
+function laporanTotal(el) {
+  const ok = x => { const d = dOf(x.tgl); return inScope(x.cabang) && (!lf.cab || x.cabang === lf.cab) && d >= lf.dari && d <= lf.sampai; };
+  const J = S.jual.filter(ok), R = S.returJual.filter(ok), PB = S.beli.filter(ok), RB = S.returBeli.filter(ok), BY = S.bayar.filter(ok);
+  const AM = S.adj.filter(a => a.jenis === 'masuk' && ok(a)), AK = S.adj.filter(a => a.jenis === 'keluar' && a.status !== 'ditolak' && ok(a));
+  const TF = S.trx.filter(t => t.jenis === 'transfer' && ok(t)), OP = S.trx.filter(t => t.jenis === 'opname' && ok(t));
+  const byM = m => J.filter(j => j.metode === m);
+  const tunaiIn = sum(byM('tunai'), j => j.total) + sum(byM('tempo'), j => j.bayar) + sum(BY.filter(b => b.metode === 'tunai'), b => b.jumlah);
+  const trfIn = sum(byM('transfer'), j => j.total) + sum(BY.filter(b => b.metode === 'transfer'), b => b.jumlah);
+  const refund = sum(R, r => r.refund);
+  const row = (label, n, nilai, note) => `<tr><td>${label}</td><td class="n">${n}</td><td class="n">${nilai == null ? '–' : rp(nilai)}</td><td class="small">${note || ''}</td></tr>`;
+  el.innerHTML = `<div class="grid kpis">
+    <div class="card kpi acc"><small>Uang tunai masuk</small><b>${rp(tunaiIn)}</b><small>penjualan tunai + uang muka + bayar piutang tunai</small></div>
+    <div class="card kpi"><small>Transfer masuk</small><b>${rp(trfIn)}</b><small>penjualan transfer + bayar piutang transfer</small></div>
+    <div class="card kpi warn"><small>Uang retur dikembalikan</small><b>${rp(refund)}</b><small>dari kas</small></div>
+    <div class="card kpi"><small>Setoran tunai bersih</small><b>${rp(tunaiIn - refund)}</b><small>tunai masuk − uang retur</small></div></div>
+    <div class="card"><h3>Total transaksi ${fmtDate(lf.dari)} – ${fmtDate(lf.sampai)}${lf.cab ? ' · ' + esc(cabNama(lf.cab)) : ''}</h3>
+    <div class="tbl-wrap"><table><thead><tr><th>Jenis transaksi</th><th class="n">Jumlah</th><th class="n">Nilai</th><th>Keterangan</th></tr></thead><tbody>
+    ${row('Penjualan tunai', byM('tunai').length, sum(byM('tunai'), j => j.total))}
+    ${row('Penjualan transfer', byM('transfer').length, sum(byM('transfer'), j => j.total))}
+    ${row('Penjualan tempo', byM('tempo').length, sum(byM('tempo'), j => j.total), 'uang muka ' + rp(sum(byM('tempo'), j => j.bayar)))}
+    ${row('<b>Total penjualan</b>', J.length, sum(J, j => j.total), 'diskon ' + rp(sum(J, j => j.diskon || 0)))}
+    ${row('Retur penjualan', R.length, sum(R, r => r.total), 'potong piutang ' + rp(sum(R, r => r.potongPiutang)) + ' · uang kembali ' + rp(refund))}
+    ${row('Penerimaan piutang', BY.length, sum(BY, b => b.jumlah))}
+    ${row('Pembelian', PB.length, sum(PB, b => b.total))}
+    ${row('Retur pembelian', RB.length, sum(RB, r => r.total))}
+    ${row('Barang masuk (penyesuaian)', AM.length, sum(AM, a => a.nilai), 'nilai harga beli')}
+    ${row('Barang keluar (rusak/hilang/free)', AK.length, sum(AK, a => a.nilai), AK.filter(a => a.status === 'menunggu').length + ' menunggu validasi')}
+    ${row('Kiriman antar cabang', TF.length, null, TF.filter(t => t.status === 'dikirim').length + ' masih dalam perjalanan')}
+    ${row('Stok opname', OP.length, null, 'selisih nilai ' + rp(sum(OP, t => t.qty * ((brg(t.barangId) || {}).hargaBeli || 0))))}
+    </tbody></table></div></div>`;
+}
+
 VIEWS.laporan = function () {
   if (!lf.dari) { lf.dari = localDate().slice(0, 8) + '01'; lf.sampai = localDate(); }
-  $('#view').innerHTML = `<div class="toolbar">
+  $('#view').innerHTML = tabsHtml([['jual', 'Laporan Penjualan'], ['total', 'Laporan Total Transaksi']], lpTab) + `<div class="toolbar">
     ${isOwner() ? `<select id="lCab"><option value="">Semua cabang</option>${cabOptions(S.cabang, lf.cab)}</select>` : ''}
     <input type="date" id="lDari" value="${lf.dari}"><input type="date" id="lSampai" value="${lf.sampai}">
     <span class="grow"></span><button class="btn sm" onclick="window.print()">Cetak</button></div><div id="lBody"></div>`;
+  bindTabs(t => lpTab = t);
   const draw = () => {
+    if (lpTab === 'total') return laporanTotal($('#lBody'));
     const ok = x => { const d = dOf(x.tgl); return inScope(x.cabang) && (!lf.cab || x.cabang === lf.cab) && d >= lf.dari && d <= lf.sampai; };
     const J = S.jual.filter(ok), R = S.returJual.filter(ok), B = S.bayar.filter(ok);
     const omzet = sum(J, j => j.total) - sum(R, r => r.total);
@@ -1519,12 +1696,12 @@ VIEWS.pengaturan = function () {
   $('#kosong').onclick = () => {
     if (!confirm('Semua stok menjadi 0 dan SEMUA transaksi (penjualan, pembelian, retur, piutang, kiriman) dihapus. Lanjutkan?')) return;
     if (prompt('Ketik KOSONGKAN untuk konfirmasi') !== 'KOSONGKAN') return toast('Dibatalkan.');
-    run(s => { ['trx', 'jual', 'beli', 'returJual', 'returBeli', 'bayar'].forEach(k => s[k] = []); Object.keys(s.stok).forEach(k => s.stok[k] = {}); delete s.contoh; }, 'Stok & transaksi dikosongkan');
+    run(s => { ['trx', 'jual', 'beli', 'returJual', 'returBeli', 'bayar', 'adj'].forEach(k => s[k] = []); Object.keys(s.stok).forEach(k => s.stok[k] = {}); delete s.contoh; }, 'Stok & transaksi dikosongkan');
   };
   $('#hapusItem').onclick = () => {
     if (!confirm('Semua item, stok, dan transaksi akan dihapus. Lanjutkan?')) return;
     if (prompt('Ketik HAPUS untuk konfirmasi') !== 'HAPUS') return toast('Dibatalkan.');
-    run(s => { s.barang = []; s.stok = {}; ['trx', 'jual', 'beli', 'returJual', 'returBeli', 'bayar'].forEach(k => s[k] = []); delete s.contoh; }, 'Semua item dihapus');
+    run(s => { s.barang = []; s.stok = {}; ['trx', 'jual', 'beli', 'returJual', 'returBeli', 'bayar', 'adj'].forEach(k => s[k] = []); delete s.contoh; }, 'Semua item dihapus');
   };
 };
 function cabangModal(c) {
@@ -1580,7 +1757,7 @@ async function reload() {
 }
 setInterval(async () => {
   if (!serverMode() || !me || busy || document.hidden) return;
-  if (!$('#modal').classList.contains('hidden') || !['dashboard', 'stok', 'kiriman', 'kartu', 'piutang', 'penjualan', 'laporan'].includes(view)) return;
+  if (!$('#modal').classList.contains('hidden') || !['dashboard', 'stok', 'kiriman', 'kartu', 'piutang', 'penjualan', 'laporan', 'validasi', 'kartupiutang'].includes(view)) return;
   try { await pull(); refreshMe(); if (me) render(); } catch (e) { }
 }, 60000);
 

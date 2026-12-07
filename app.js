@@ -531,7 +531,7 @@ VIEWS.kasir = function () {
 
   const drawRes = () => {
     const q = $('#kq').value.trim().toLowerCase();
-    const list = sortNama(S.barang.filter(b => itemMatch(b, q))).slice(0, 80);
+    const list = sortNama(S.barang.filter(b => !b.nonaktif && itemMatch(b, q))).slice(0, 80);
     $('#kres').innerHTML = list.length ? list.map(b => {
       const st = qtyOf(S, b.id, cart.cabang);
       return `<div class="res-item ${st <= 0 ? 'off' : ''}" data-b="${esc(b.id)}"><div><b>${esc(b.nama)}</b><br><small>${esc(b.kode)} · ${esc(b.kategori)}</small></div>
@@ -588,8 +588,8 @@ VIEWS.kasir = function () {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const q = e.target.value.trim().toLowerCase(); if (!q) return;
-    const exact = S.barang.find(b => b.kode.toLowerCase() === q);
-    const list = S.barang.filter(b => itemMatch(b, q));
+    const exact = S.barang.find(b => !b.nonaktif && b.kode.toLowerCase() === q);
+    const list = S.barang.filter(b => !b.nonaktif && itemMatch(b, q));
     const pick = exact || (list.length === 1 ? list[0] : null);
     if (pick) { addItem(pick.id); e.target.value = ''; drawRes(); } else toast(list.length ? 'Ada beberapa item cocok — klik salah satu.' : 'Item tidak ditemukan.', !list.length);
   };
@@ -904,7 +904,7 @@ VIEWS.pembelian = function () {
       </div>
       <div class="btns mb"><button class="btn sm" id="bVenBaru">+ Vendor baru</button></div>
       <div class="row2"><label>Cari item <input type="search" id="bq" placeholder="ketik nama/kode…" autocomplete="off"></label>
-      <label>Pilih item <select id="bSel">${sortNama(S.barang).map(b => `<option value="${esc(b.id)}">${esc(b.nama)} — ${esc(b.kode)}</option>`).join('')}</select></label></div>
+      <label>Pilih item <select id="bSel">${sortNama(S.barang.filter(b => !b.nonaktif)).map(b => `<option value="${esc(b.id)}">${esc(b.nama)} — ${esc(b.kode)}</option>`).join('')}</select></label></div>
       <button class="btn mb" id="bAdd">+ Tambahkan ke daftar</button>
       <div class="tbl-wrap" id="bTbl"></div>
       <label class="chk" style="margin:12px 0"><input type="checkbox" id="bUpd" ${D.updateHarga ? 'checked' : ''}> Perbarui harga beli di master Item sesuai pembelian ini</label>
@@ -1053,7 +1053,7 @@ VIEWS.stok = function () {
 /* ---------- pemilih item (dipakai beberapa form) ---------- */
 function itemPickerHtml(selId) {
   return `<label>Cari item <input type="search" class="ipq" placeholder="ketik nama/kode…" autocomplete="off"></label>
-  <label>Item <select name="barang" class="ips" required>${sortNama(S.barang).map(b => `<option value="${esc(b.id)}" ${b.id === selId ? 'selected' : ''}>${esc(b.nama)} — ${esc(b.kode)} (${esc(b.satuan)})</option>`).join('')}</select></label>`;
+  <label>Item <select name="barang" class="ips" required>${sortNama(S.barang.filter(b => !b.nonaktif)).map(b => `<option value="${esc(b.id)}" ${b.id === selId ? 'selected' : ''}>${esc(b.nama)} — ${esc(b.kode)} (${esc(b.satuan)})</option>`).join('')}</select></label>`;
 }
 function bindItemPicker(root, onChange) {
   const q = root.querySelector('.ipq'), sel = root.querySelector('.ips');
@@ -1371,11 +1371,12 @@ VIEWS.kartu = function () {
 };
 
 /* ================= MASTER: ITEM ================= */
-let itemFilter = { q: '', tanpaHarga: false };
+let itemFilter = { q: '', tanpaHarga: false, tampilkanNonaktif: false };
 VIEWS.barang = function () {
   $('#view').innerHTML = `<div class="toolbar">
     <input type="search" id="iq" placeholder="Cari item…" value="${esc(itemFilter.q)}">
     <label class="chk"><input type="checkbox" id="iTH" ${itemFilter.tanpaHarga ? 'checked' : ''}> Belum ada harga jual</label>
+    <label class="chk"><input type="checkbox" id="iNonaktif" ${itemFilter.tampilkanNonaktif ? 'checked' : ''}> Tampilkan item nonaktif</label>
     <span class="grow"></span>
     <button class="btn sm" id="iTpl">Unduh template CSV</button>
     <label class="btn sm" style="margin:0">Impor CSV<input type="file" id="iImp" accept=".csv,text/csv" hidden></label>
@@ -1383,25 +1384,41 @@ VIEWS.barang = function () {
     <p class="small" id="iInfo"></p><div class="tbl-wrap" id="iTbl"></div>`;
   const draw = () => {
     const q = itemFilter.q.toLowerCase();
-    const L = S.barang.filter(b => itemMatch(b, q) && (!itemFilter.tanpaHarga || !(b.hargaJual > 0))).sort((a, b) => a.kategori.localeCompare(b.kategori) || a.nama.localeCompare(b.nama));
+    const L = S.barang.filter(b => (itemFilter.tampilkanNonaktif || !b.nonaktif) && itemMatch(b, q) && (!itemFilter.tanpaHarga || !(b.hargaJual > 0))).sort((a, b) => a.kategori.localeCompare(b.kategori) || a.nama.localeCompare(b.nama));
     $('#iInfo').textContent = `${L.length} dari ${S.barang.length} item`;
     $('#iTbl').innerHTML = L.length ? `<table><thead><tr><th>Kode</th><th>Nama</th><th>Kategori</th><th>Satuan</th><th class="n">Harga beli</th><th class="n">Harga jual</th><th class="n">Margin</th><th class="n">Min</th><th class="n">Total stok</th><th></th></tr></thead><tbody>
     ${L.map(b => { const m = b.hargaBeli && b.hargaJual ? Math.round((b.hargaJual - b.hargaBeli) / b.hargaBeli * 100) + '%' : '–';
-      return `<tr><td><small>${esc(b.kode)}</small></td><td>${esc(b.nama)}</td><td>${esc(b.kategori)}</td><td>${esc(b.satuan)}</td><td class="n">${b.hargaBeli ? rp(b.hargaBeli) : '–'}</td>
+      return `<tr><td><small>${esc(b.kode)}</small></td><td>${esc(b.nama)} ${b.nonaktif ? '<span class="badge b-gray">Nonaktif</span>' : ''} </td><td>${esc(b.kategori)}</td><td>${esc(b.satuan)}</td><td class="n">${b.hargaBeli ? rp(b.hargaBeli) : '–'}</td>
       <td class="n ${b.hargaJual > 0 ? '' : 'low'}">${b.hargaJual > 0 ? rp(b.hargaJual) : 'belum ada'}</td><td class="n">${m}</td><td class="n">${fmt(b.min)}</td><td class="n">${fmt(sum(S.cabang, c => qtyOf(S, b.id, c.id)))}</td>
-      <td><div class="btns"><button class="btn sm" data-ed="${esc(b.id)}">Ubah</button><button class="btn sm danger" data-del="${esc(b.id)}">Hapus</button></div></td></tr>`; }).join('')}</tbody></table>` : '<div class="empty-state">Tidak ada item.</div>';
+      <td><div class="btns"><button class="btn sm" data-ed="${esc(b.id)}">Ubah</button>${b.nonaktif ? '<button class="btn sm" data-aktif="' + esc(b.id) + '">Aktifkan</button>' : '<button class="btn sm danger" data-del="' + esc(b.id) + '">Hapus</button>'}</div></td></tr>`; }).join('')}</tbody></table>` : '<div class="empty-state">Tidak ada item.</div>';
     $$('[data-ed]').forEach(x => x.onclick = () => barangModal(brg(x.dataset.ed)));
-    $$('[data-del]').forEach(x => x.onclick = () => {
-      const b = brg(x.dataset.del), tot = sum(S.cabang, c => qtyOf(S, b.id, c.id));
-      if (tot !== 0) return toast(`Tidak bisa dihapus: stok masih ${fmt(tot)} ${b.satuan}. Opname ke 0 dulu.`, true);
-      if (S.trx.some(t => t.barangId === b.id && t.status === 'dikirim')) return toast('Masih ada kiriman item ini yang belum diterima.', true);
-      if (!confirm(`Hapus item "${b.nama}"? Riwayatnya tetap tersimpan.`)) return;
-      run(s => { s.barang = s.barang.filter(y => y.id !== b.id); delete s.stok[b.id]; }, 'Item dihapus');
+    $$('[data-aktif]').forEach(x => x.onclick = () => {
+      const b = brg(x.dataset.aktif);
+      if (!b || !confirm('Aktifkan kembali item ' + b.nama + '?')) return;
+      run(s => { const item = s.barang.find(y => y.id === b.id); if (item) item.nonaktif = false; }, 'Item diaktifkan kembali');
     });
+    $$('[data-del]').forEach(x => x.onclick = async () => {
+      const b = brg(x.dataset.del); if (!b) return;
+      const remaining = S.cabang.map(c => ({nama:c.nama,qty:qtyOf(S,b.id,c.id)})).filter(v => Math.abs(v.qty)>0.0001);
+      if (remaining.length) return toast('Stok belum 0 di semua cabang: '+remaining.map(v=>v.nama+' ('+fmt(v.qty)+' '+b.satuan+')').join(', ')+'. Lakukan opname dahulu.',true);
+      if (S.trx.some(t=>t.barangId===b.id&&t.jenis==='transfer'&&t.status==='dikirim')) return toast('Masih ada kiriman item ini yang belum diterima.',true);
+      if (!confirm('Jika item pernah digunakan transaksi, item akan dinonaktifkan agar histori tetap utuh. Jika belum pernah digunakan, item dihapus permanen. Lanjutkan?')) return;
+      let message='';
+      const ok=await run(s=>{
+        const item=s.barang.find(y=>y.id===b.id); if(!item) throw new Error('Item tidak ditemukan.');
+        const left=s.cabang.map(c=>({nama:c.nama,qty:qtyOf(s,item.id,c.id)})).filter(v=>Math.abs(v.qty)>0.0001);
+        if(left.length) throw new Error('Stok berubah sebelum disimpan. Periksa kembali semua cabang.');
+        if(s.trx.some(t=>t.barangId===item.id&&t.jenis==='transfer'&&t.status==='dikirim')) throw new Error('Masih ada kiriman item yang belum diterima.');
+        const hasHistory=s.trx.some(t=>t.barangId===item.id)||['jual','beli','returJual','returBeli','adj'].some(k=>s[k].some(doc=>(doc.items||[]).some(i=>i.barangId===item.id)));
+        if(hasHistory){item.nonaktif=true;message='Item dinonaktifkan. Histori transaksi tetap tersimpan.';}else{s.barang=s.barang.filter(y=>y.id!==item.id);delete s.stok[item.id];message='Item berhasil dihapus.';}
+      },null);
+      if(ok&&message)toast(message);
+    });;
   };
   draw();
   $('#iq').oninput = e => { itemFilter.q = e.target.value; draw(); };
   $('#iTH').onchange = e => { itemFilter.tanpaHarga = e.target.checked; draw(); };
+  $('#iNonaktif').onchange = e => { itemFilter.tampilkanNonaktif = e.target.checked; draw(); };
   $('#iAdd').onclick = () => barangModal(null);
   $('#iTpl').onclick = () => {
     const rows = [['kode', 'nama', 'kategori', 'satuan', 'harga_beli', 'harga_jual', 'min']];
